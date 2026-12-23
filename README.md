@@ -112,6 +112,8 @@ Restart the agent; it is matched automatically by the skill's `description` (ski
 
 ## ライセンス
 
+[MIT](LICENSE) © 2026 torifo
+
 ANIMATION DESIGN STUDY の一部として公開（コピペ自由）。
 
 ---
