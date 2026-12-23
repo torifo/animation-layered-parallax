@@ -2,7 +2,7 @@
 
 > 多層パララックスに**製品の 3D 微回転＋スペック注釈の指差し**を乗せた scrollytelling。実イラストではなく **UI 要素**（製品・注釈・CTA）を深度レイヤーで動かす製品紹介ページの実用形。デモは架空オーディオブランド『HARMONIC LAB / MARK I』。
 
-**Live demo**: `./index.html`
+**Live demo**: https://torifo.github.io/animation-layered-parallax/
 
 ## 概要
 
