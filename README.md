@@ -4,6 +4,8 @@
 
 **Live demo**: https://torifo.github.io/animation-layered-parallax/
 
+![動きの見本](./preview.gif)
+
 ## 概要
 
 | 項目 | 内容 |
@@ -33,82 +35,107 @@ Restart the agent; it is matched automatically by the skill's `description` (ski
 
 ## 仕組み（位置ベース・汎用 transform）
 
-1. 背の高い `.parallax[data-parallax]`（既定 `--pa-section: 400vh`）の中で `.pa-stage` が `position:sticky`
-2. JS が進捗 `p = -section.top / (section.height - viewport)` を 0..1 で算出
-3. **任意要素**に `data-speed` / `data-rotate-y` / `data-rotate-x` / `data-scale` を付けると、JS が 1 本の `transform` にまとめて毎フレーム反映：
-   - `translate3d(0, -p × speed × RANGE, 0)`
-   - `rotateY(p × value deg)`
-   - `rotateX(p × value deg)`
-   - `scale(1 + p × value)`
-4. `[data-from][data-to]` の注釈/キャプションは進捗範囲内で `.is-on`（fade + slide）
-5. `[data-pct]` が進捗テキスト、`[data-progress]` が進捗バーを更新
+1. 背の高い `.parallax[data-parallax]`（既定 `--pa-section: 420vh`）の中で `.pa-stage` が `position:sticky`。固定するのは JS が `.is-live` を付けている間だけで、付かないときは注釈がそろった 1 画面の図になる
+2. JS が進捗 `p = (scrollY − 固定が始まる位置) / (節の高さ − ステージの高さ)` を 0..1 で算出する。位置を読むのは、大きさが変わったときだけ（`ResizeObserver`）
+3. カーソルか指で横になぞった量 `d`（−1..1）を、Pointer Events で受け取る。離すと、ばねで 0 に戻る
+4. **任意要素**に `data-speed` / `data-rotate-y` / `data-rotate-x` / `data-scale` を付けると、JS が 1 本の `transform` にまとめる。`c` は `p − 範囲の真ん中`（`data-from/to` が無ければ `p − 0.5`）で、どの層も範囲の真ん中で CSS に書いた位置・向きになる：
+   - `translate3d(d × speed × --pa-range × 0.3, −c × speed × --pa-range, 0)`
+   - `rotateY((c + d × 0.8) × value deg)`
+   - `rotateX(c × value deg)`
+   - `scale(1 + c × value)`
+5. `[data-from][data-to]` の注釈は、範囲の中で `.is-on`（明るくなり、線と点が製品を指す）。一度現れたら `.is-seen` が付き、過ぎても薄く残る
+6. `[data-pct]` が進捗テキスト、`[data-progress]` が進捗バー（`--p` 0..1）を更新
 
-> 同 B 流体の B·Sc（ウェーブパララックス）は**速度ベース**、こちらは**位置ベース**。止めれば動きも止まり、巻き戻せば逆再生する。
+描くのは、スクロールしたとき・なぞっているとき・戻りきるまでだけ。画面の外では止まる（`IntersectionObserver`）。
+
+> 同 B 流体の B·Sc（ウェーブパララックス）は**速度ベース**、こちらは**位置ベース**。止めれば動きも止まり、巻き戻せば逆再生する（一度現れた注釈の値だけは残る）。
 
 ## デモ構成
 
 | レイヤー | 役割 |
 |---|---|
-| `.pa-bg` | 静的グラデ + 装飾の放射光 |
-| `.pa-blob--a/b` | 大きなぼかしブロブ（speed 0.08 / 0.18） |
-| `.pa-spot` | スポットライト（speed 0.10） |
-| `.pa-product-wrap` | 製品のラッパー（speed 0.34、緩やかに上昇） |
-| `.pa-product` | 製品本体（rotateY 22 / rotateX -6 / scale +.06） |
-| `.pa-annot × 4` | スペック注釈（章ごとに出現＆製品を指す線） |
+| `.pa-bg` | 静的グラデ |
+| `.pa-spot` | 奥：スポットライト（speed −.2。製品と逆へ動き、裏を通り抜ける） |
+| `.pa-product-wrap` | 中：製品のラッパー（speed .12、緩やかに上昇） |
+| `.pa-product` | 製品本体（rotateX −6 / scale .06） |
+| `.prod-face` | 製品の表に付いた網と灯り（rotateY 56）。円筒は回しても輪郭が変わらないので、ここだけを回す |
+| `.pa-annot × 4` | 手前：スペック注釈（speed .26）。線と点が製品の右端の `--at` の高さを指す |
 | `.pa-progress` / `[data-pct]` | 進捗バー / テキスト |
+
+幅 1080px 以上かつ高さ 640px 以上では注釈を製品の右に並べ、それ以外では製品の下に 2 列で並べる。製品の大きさは空いた高さから決まるので、注釈や上下の帯に重ならない。
 
 ## 組み込み手順
 
 ### 1. 2 ファイルをコピー
 
-`style.css` / `script.js` を移植先へ。外部依存ゼロ。
+`style.css` の `COMPONENT` から `END COMPONENT` までと、`script.js` を移植先へ。外部依存ゼロ。
 
 ### 2. マークアップ
 
 ```html
-<section class="parallax" data-parallax>
+<section class="parallax" data-parallax aria-label="製品の仕様">
   <div class="pa-stage">
-    <!-- 任意の深度レイヤー（speed = 0…1） -->
-    <div class="bg-blob" data-speed="0.1"></div>
+    <!-- 奥：任意の深度レイヤー（負の値で逆向き） -->
+    <div class="pa-spot" data-speed="-.2"></div>
 
-    <!-- 中央の主役（rotate + scale も付与可） -->
-    <div class="product-wrap" data-speed="0.34">
-      <div class="product" data-rotate-y="22" data-rotate-x="-6" data-scale=".06">…</div>
+    <div class="pa-topbar"><span class="pa-brand">BRAND</span><span>MODEL</span></div>
+
+    <!-- 中：主役。表の部品だけを回すときは .prod-face に、箱形なら .pa-product に data-rotate-y -->
+    <div class="pa-product-wrap" data-speed=".12">
+      <div class="pa-product" data-rotate-x="-6" data-scale=".06" role="img" aria-label="製品の姿">
+        …
+        <div class="prod-face" data-rotate-y="56">…</div>
+      </div>
     </div>
 
-    <!-- 章ごとの注釈 -->
-    <aside class="annot" data-from=".06" data-to=".34">…</aside>
-    <aside class="annot" data-from=".26" data-to=".55">…</aside>
+    <!-- 手前：章ごとの注釈。--at は指す高さ（製品の上端が 0、下端が 1） -->
+    <ul class="pa-annots" role="list">
+      <li class="pa-annot" data-speed=".26" data-from="-.04" data-to=".25" style="--at:.18">
+        <span class="ann-tag">01 — DRIVER</span>
+        <strong class="ann-val">50<small>mm</small></strong>
+        <p class="ann-note">説明の 1 文。</p>
+      </li>
+      <li class="pa-annot" data-speed=".26" data-from=".25" data-to=".5" style="--at:.41">…</li>
+    </ul>
 
     <!-- 任意：進捗 UI -->
-    <span data-pct>0%</span>
-    <div data-progress><span></span></div>
+    <div class="pa-bottombar"><span>TAGLINE</span><span class="pa-counter" data-pct aria-hidden="true">0%</span></div>
+    <div class="pa-progress" data-progress aria-hidden="true"><span></span></div>
   </div>
 </section>
-<script src="./layered-parallax.js"></script>
+<script src="./script.js"></script>
 ```
 
-- `data-speed`：奥は小さく、手前ほど大きく
-- `data-rotate-y/x`：進捗 0→1 で 0→指定度。微回転 10〜30 度くらいが自然
-- `data-scale`：進捗 0→1 で 0→指定の加算。`.06` くらいで「少し迫ってくる」
-- `data-from/to`：進捗範囲（0..1）。重ねて配置で章送りを滑らかに
+- `data-speed`：奥は負か小さく、手前ほど大きく。層どうしの差が奥行きになる
+- `data-rotate-y/x`：進捗 0→1 で動く角度の合計。製品ごと回すなら 10〜30 度、表の部品だけなら 60 度くらいまで
+- `data-scale`：進捗 0→1 で足す大きさ。`.06` くらいで「少し迫ってくる」
+- `data-from/to`：進捗範囲。0 より小さいと固定される前から、1 より大きいと固定が終わったあとまで続く
 
 ## CSS 変数
 
 | 変数 | 役割 | デフォルト |
 |---|---|---|
-| `--pa-section` | セクション全体の高さ（=スクロール量） | `400vh` |
-| `--pa-range` | レイヤー最大移動量の基準（vh / px） | `50vh` |
+| `--pa-section` | セクション全体の高さ（=スクロール量） | `420vh` |
+| `--pa-range` | 層が動く幅の基準。要素ごとに上書きできる | `48vh` |
+| `--pa-top` | 上に固定したヘッダーの高さ | `var(--site-header-h, 0px)` |
+| `--pa-bar` | 上下の帯の高さ | `2.6rem` |
+| `--pa-zone` | 製品の下に取る、注釈の高さ（横に並ぶ広い画面では 0） | `14rem` |
+| `--pa-fit` | 残った高さに対する、製品の高さ | `.74`（広い画面では `.7`） |
+| `--hi` | 点の色 | `#ff2d55` |
 
 ## アクセシビリティ
 
-`prefers-reduced-motion: reduce` のとき、レイヤー・製品の `transform` を停止し、注釈の出現だけ残す。
+- `prefers-reduced-motion: reduce` のとき、JS が動かないとき、高さ 496px（31em）未満の画面（横向きのスマホなど）では固定せず、注釈と線がすべてそろった 1 枚の図を出す
+- 指での縦のスクロールと拡大はそのまま使える（`touch-action: pan-y pinch-zoom`）。横になぞる動きは飾りで、なぞらなくても情報は欠けない
+- 注釈は一覧（`ul`）、製品は `role="img"` と `aria-label` で読み上げる
 
 ## 制約 / 既知の挙動
 
 - スクロール位置に張り付くため逆再生する（仕様）
+- 祖先に `overflow: hidden` があると `position: sticky` が効かず、固定されない
+- `.pa-product`・`.prod-face` に `filter`・`opacity`・`overflow` を付けると、`preserve-3d` がつぶれて奥行きが消える。影は別の要素で描く
 - レイヤー数が増えると DOM コスト増。6 層程度を目安
-- `data-rotate-y` で大きな角度を与えると、製品の構成（CSS シェイプ）次第で歪んで見えるため、20° 前後を推奨
+- 注釈は 4 個（2 列 2 段）、値は 11 文字、説明は 17 文字までを想定。増やすときは `--pa-zone` を広げる
 
 ## ライセンス
 
@@ -119,6 +146,18 @@ ANIMATION DESIGN STUDY の一部として公開（コピペ自由）。
 ---
 
 ## 変更履歴
+
+### v0.5 — 2026-12-24 · 指でも触れるようにし、注釈を製品に重ねない
+
+- カーソルか指で横になぞると、層が `data-speed` に合わせてずれ、製品が向きを変える。初めて画面に入ったときに 1 回だけ揺れて見せる
+- スマホで製品に重なっていた注釈を、製品の下の 2 列へ。製品の右端の点と番号が、いま説明している高さを指す
+- 注釈は過ぎても薄く残り、最後に 4 つそろう。札は最初から見えている
+- 線と点が製品の右端から離れる／中へ入り込むのを直した（製品と同じ値から位置を計算）
+- 製品に `filter` が付いていて `preserve-3d` が効いていなかったのを直し、円筒の輪郭は固定して表の網と灯りだけを回す
+- 光・製品・注釈の速さを −.2 / .12 / .26 に分け、奥行きが見えるようにした
+- 高さの低い窓で製品が上下の帯に重なるのを直した。`100vh` を `100svh` に
+- 動きを減らす設定と JS なしでは、固定せずに完成した図を出す
+- `--pa-section` などを COMPONENT の中へ移し、部品だけをコピーしても動くようにした
 
 ### v0.4 — 2026-05-29 · 立体感補強と見切れ修正
 
